@@ -305,6 +305,7 @@ h1, .qt, .rv h2, .nb-head h2 { color: var(--blue); }
 .dv-label { margin: 0 0 6px; font-weight: 700; font-size: 16px; color: #fff; opacity: .9; }
 .dv-pre { margin: 18px 0 0; font-weight: 700; color: #fff; background: rgba(255,255,255,.16); display: inline-block; padding: 6px 12px; border-radius: 4px; }
 
+.status.send.sending { border: 2px solid var(--accent, #F97859); background: #FFF1EC; padding: 12px 14px; border-radius: 8px; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -381,10 +382,10 @@ const GLYPHS = {
 
 /* ---------- Listas reutilizables ---------- */
 const FREQ = [
-  { v: "siempre", l: "Siempre" },
-  { v: "casi", l: "Casi siempre" },
-  { v: "aveces", l: "A veces" },
-  { v: "nunca", l: "Nunca" },
+  { v: "siempre", l: "Siempre (10 de cada 10)" },
+  { v: "casi", l: "Casi siempre (de 7 a 9 de cada 10)" },
+  { v: "aveces", l: "A veces (de 1 a 6 de cada 10)" },
+  { v: "nunca", l: "Nunca (0 de cada 10)" },
   { v: "dk", l: "No sé", dk: true }
 ];
 
@@ -437,6 +438,7 @@ const TOTALES = [
   { v: "usuario", l: "Totales por tipo de persona (peatones, ciclistas, motociclistas, etc.)" },
   { v: "zona", l: "Totales por zona, colonia o calle" },
   { v: "otro", l: "Otro(s) total(es)", other: true, ph: "¿Cuál(es)?" },
+  { v: "ninguno", l: "Ninguno de estos", ex: true },
   DK
 ];
 const VGROUPS = [
@@ -449,6 +451,10 @@ const VGROUPS = [
     { v: "ninguno", l: "Ninguno de estos", ex: true }, DK ] },
   { k: "vehiculos", title: "Vehículos", options: [
     { v: "tipoveh", l: "Tipo de vehículo" },
+    { v: "marca", l: "Marca" },
+    { v: "modelo", l: "Modelo" },
+    { v: "placas", l: "Placas" },
+    { v: "uso", l: "Uso" },
     { v: "otro", l: "Otro(s) dato(s)", other: true, ph: "¿Cuál(es)?" },
     { v: "ninguno", l: "Ninguno de estos", ex: true }, DK ] },
   { k: "personas", title: "Víctimas", options: [
@@ -502,8 +508,8 @@ function buildSourceQs() {
         title: "¿En qué forma la reciben?", help: "Marque todas las que apliquen.",
         options: [
           { v: "copias", l: "Copias y/u originales de los formatos o informes" },
-          { v: "base", l: "Una base de datos (por ejemplo, hoja de cálculo)" },
-          { v: "acceso", l: "Acceso directo a su sistema o canal de registro (por ejemplo, WhatsApp)" },
+          { v: "base", l: "Una base de datos (por ejemplo, un documento de Excel o Google Sheets)" },
+          { v: "acceso", l: "Acceso directo a su sistema o canal de registro (por ejemplo, un grupo de WhatsApp con reportes o un sistema específico)" },
           { v: "resumen", l: "Cifras o reportes resumidos" },
           { v: "otro", l: "Otra(s) forma(s)", other: true, ph: "¿Cuál(es)?" },
           DK
@@ -513,7 +519,8 @@ function buildSourceQs() {
         title: "Cuando reciben copias u originales de formatos o informes, ¿qué hacen con esa información?", help: "Marque todo lo que hacen.",
         options: [
           { v: "captura", l: "La capturan en una hoja de cálculo o sistema" },
-          { v: "escaneo", l: "La escanean o fotografían, sin capturar los datos" },
+          { v: "escaneo", l: "La escanean o fotografían" },
+          { v: "nocaptura", l: "No capturan los datos", excl: ["captura"] },
           { v: "archivo", l: "Archivan los documentos" },
           { v: "otro", l: "Otra(s) cosa(s)", other: true, ph: "¿Qué?" },
           DK
@@ -553,9 +560,9 @@ const QBASE = [
   {
     id: "I1", part: "p1", type: "fields", sec: 70,
     title: "¿Quién responde por su institución?",
-    help: "Si hay más de una institución en su municipio que levante información de siniestros, cada una puede responder por separado. Usaremos sus datos de contacto solo para dar seguimiento a este diagnóstico.",
+    help: "Si hay más de una institución en su municipio que levante información de siniestros, cada una puede responder por separado. Si responde por una institución estatal o metropolitana, elija «Otro» en Municipio y escriba el nombre de su institución en el campo siguiente. Usaremos sus datos de contacto solo para dar seguimiento a este diagnóstico.",
     fields: [
-      { k: "municipio", label: "Municipio", kind: "municipio", req: true, ph: "Escriba o elija su municipio" },
+      { k: "municipio", label: "Municipio", kind: "select", req: true, ph: "Elija su municipio", options: [...MUNICIPIOS.map(m => ({ v: m, l: m })), { v: "Otro (institución estatal, metropolitana u otra)", l: "Otro (institución estatal, metropolitana u otra)" }] },
       { k: "inst", label: "Nombre de su institución o dependencia", kind: "text", req: true, ph: "Por ejemplo, Dirección de Tránsito", ac: "organization" },
       { k: "tipo", label: "Tipo de institución (marque todas las que apliquen)", kind: "checks", req: true, options: [
         { v: "policia", l: "Policía o seguridad pública" },
@@ -568,9 +575,9 @@ const QBASE = [
       { k: "nombre", label: "Nombre de quien responde", kind: "text", req: true, ph: "Nombre y apellidos", ac: "name" },
       { k: "cargo", label: "Cargo", kind: "text", req: true, ph: "Por ejemplo, Jefe de Tránsito", ac: "organization-title" },
       { k: "correo", label: "Correo electrónico institucional", kind: "email", req: true, ph: "nombre@municipio.gob.mx", ac: "email" },
-      { k: "tel", label: "Teléfono de contacto (opcional)", kind: "tel", req: false, ph: "10 dígitos", ac: "tel" }
+      { k: "tel", label: "Teléfono de contacto", kind: "tel", req: true, ph: "10 dígitos", ac: "tel" }
     ],
-    rule: "Siempre se muestra. Incluye los datos de contacto. El teléfono es opcional. El tipo de institución es de opción múltiple; si marcan «Otra», se abre un campo para escribir cuál."
+    rule: "Siempre se muestra. Incluye los datos de contacto. El municipio es una lista; incluye la opción «Otro» para instituciones estatales o metropolitanas. Todos los campos son obligatorios. El tipo de institución es de opción múltiple; si marcan «Otra», se abre un campo para escribir cuál."
   },
 
   /* PARTE 2 */
@@ -651,7 +658,7 @@ const QBASE = [
   },
   {
     id: "N2", part: "p3", type: "single", sec: 10,
-    title: "Cuando se enteran de un siniestro, ¿con qué frecuencia logran levantar información en el lugar?",
+    title: "Durante el último semestre, cuando se enteraron de un siniestro, ¿con qué frecuencia lograron levantar información en el lugar?",
     options: FREQ,
     typical: "casi",
     when: A => isOwn(A),
@@ -677,7 +684,7 @@ const QBASE = [
   },
   {
     id: "L1", part: "p3", type: "single", sec: 12,
-    title: "Cuando se enteran de un siniestro y llegan al lugar, pero las personas involucradas ya se fueron o no están, ¿aun así levantan información?",
+    title: "Durante el último semestre, cuando se enteraron de un siniestro y llegaron al lugar, pero las personas involucradas ya no estaban, ¿aun así levantaron información?",
     options: FREQ,
     typical: "aveces",
     when: A => isOwn(A),
@@ -746,7 +753,7 @@ const QBASE = [
   },
   {
     id: "R4", part: "p4", type: "single", sec: 10,
-    title: "Cuando llenan el IPH, ¿con qué frecuencia también levantan información en su herramienta propia?",
+    title: "Durante el último semestre, cuando llenaron el IPH, ¿con qué frecuencia también levantaron información en su herramienta propia?",
     options: FREQ,
     typical: "casi",
     when: A => isOwn(A) && iphUsed(A) && anyOf(A, "R3", ["propio", "mensajes", "central", "otro"]),
@@ -785,7 +792,8 @@ const QBASE = [
       { v: "hoja", l: "Se captura en una hoja de cálculo (Excel u otra)" },
       { v: "sistema", l: "Se captura en un sistema de información" },
       { v: "libro", l: "Se anota en un libro de registro o bitácora de papel" },
-      { v: "escaneo", l: "Se escanea o se fotografía, sin capturar los datos" },
+      { v: "escaneo", l: "Se escanea o se fotografía" },
+      { v: "nocaptura", l: "No se capturan los datos", excl: ["hoja", "sistema"] },
       { v: "archivo", l: "Se archivan los formatos en papel" },
       { v: "otro", l: "Otra(s) cosa(s)", other: true, ph: "¿Qué?" },
       DK
@@ -796,7 +804,7 @@ const QBASE = [
   },
   {
     id: "R8", part: "p4", type: "single", sec: 10,
-    title: "¿Qué tan pronto se capturan los datos en la hoja de cálculo o sistema?",
+    title: "Durante el último semestre, ¿qué tan pronto se capturaron los datos en la hoja de cálculo o sistema?",
     options: [
       { v: "inmediato", l: "Inmediatamente después de cada siniestro" },
       { v: "dia", l: "El mismo día" },
@@ -841,8 +849,8 @@ const QBASE = [
   },
   {
     id: "V1", part: "p5", type: "groups", sec: 36,
-    title: "¿Qué información levantan en sitio?",
-    help: "Marque todo lo que aplique en cada sección.",
+    title: "Ahora, sobre lo que ustedes mismos levantan en el lugar de los hechos, ¿qué información anotan?",
+    help: A => isRecv(A) ? "Antes respondió sobre lo que reciben de otras instituciones. Esta pregunta es solo sobre lo que ustedes anotan en el lugar. Marque todo lo que aplique en cada sección." : "Marque todo lo que aplique en cada sección.",
     groups: A => VGROUPS,
     typical: { siniestro: ["fecha", "hora"], vehiculos: ["tipoveh"], personas: ["edad", "sexo"] },
     when: A => isOwn(A) && ownDims(A),
@@ -861,7 +869,7 @@ const QBASE = [
   },
   {
     id: "S2", part: "p6", type: "single", sec: 10,
-    title: "Además del lugar donde se guarda normalmente, ¿hacen copias de respaldo?",
+    title: "En la actualidad, además del lugar donde se guarda normalmente, ¿hacen copias de respaldo?",
     options: [
       { v: "auto", l: "Sí, de forma automática" },
       { v: "manual", l: "Sí, de forma manual (por ejemplo, copiar a una memoria USB o a la nube)" },
@@ -874,7 +882,7 @@ const QBASE = [
   },
   {
     id: "S4", part: "p6", type: "single", sec: 10,
-    title: "Si una persona lesionada fallece días o semanas después del siniestro, ¿con qué frecuencia se enteran?",
+    title: "Pensando en el último semestre, si una persona lesionada fallece días o semanas después del siniestro, ¿con qué frecuencia se enteran?",
     help: "Por ejemplo, cuando fallece en el hospital.",
     options: FREQ,
     typical: "aveces",
@@ -883,7 +891,7 @@ const QBASE = [
   },
   {
     id: "S5", part: "p6", type: "single", sec: 10,
-    title: "Cuando se enteran, ¿con qué frecuencia actualizan el registro de esa persona?",
+    title: "Pensando en el último semestre, cuando se enteran, ¿con qué frecuencia actualizan el registro de esa persona?",
     help: "Por ejemplo, cambiar su registro de lesionada a fallecida.",
     options: FREQ,
     typical: "aveces",
@@ -1037,7 +1045,7 @@ function contextFor(ans, upToId) {
 /* Configuración opcional (archivo config.js junto a index.html). Sin él, la página funciona como versión de prueba. */
 const CFG = Object.assign({ submitUrl: "", token: "", prototype: true, reviewerTools: true, logoLocal: "", logoLocalAlt: "" }, window.DX_CONFIG || {});
 const PROTOTYPE = !!CFG.prototype;
-const VERSION = "20261113-1854";
+const VERSION = "20261223-1700";
 const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "id-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 const STORE_KEY = "dx_municipal_siniestros_v1";
 const $ = s => document.querySelector(s);
@@ -1190,6 +1198,12 @@ function renderDivider(q) {
     (pre ? '<p class="dv-pre">' + esc(pre) + "</p>" : "") + "</div>";
 }
 
+/* Preguntas sobre el levantamiento propio: si levantan ambos tipos de siniestros, se aclara a cuáles se refiere la respuesta */
+const SCOPE_IDS = ["N1", "N2", "N3", "L1", "R3", "R2", "R4", "R5", "R6", "R7", "R8", "T1", "V1", "S1", "S2"];
+function scopeHTML(q, A) {
+  return (SCOPE_IDS.includes(q.id) && A.C1 === "ambos")
+    ? '<div class="src-tag">Responda pensando en los siniestros con <b>personas lesionadas o fallecidas</b>. Si es distinto para los de solo daños materiales, anótelo en las notas.</div>' : "";
+}
 function tagHTML(t) {
   return '<div class="src-tag">Está respondiendo sobre la <b>fuente ' + t.n + " de " + t.total + "</b>" + (t.name ? " (" + esc(t.name) + ")" : "") + ".</div>";
 }
@@ -1209,7 +1223,7 @@ function renderQuestion(q) {
       (q.max ? '<p class="count" id="count" aria-live="polite"></p>' : "");
   }
   $("#screen").innerHTML =
-    (q.tag ? tagHTML(resolve(q.tag, Object.assign({}, A, { _txt: state.txt }))) : "") +
+    (q.tag ? tagHTML(resolve(q.tag, Object.assign({}, A, { _txt: state.txt }))) : "") + scopeHTML(q, A) +
     '<h2 class="qt" id="qt" data-focus tabindex="-1">' + esc(title) + "</h2>" +
     (help ? '<p class="help">' + esc(help) + "</p>" : "") +
     '<div class="err" id="err" role="alert" hidden></div>' + body;
@@ -1305,6 +1319,9 @@ function onOptionChange(input) {
         const exv = optsOf(q).filter(x => x.ex).map(x => x.v);
         cur = cur.filter(x => !exv.includes(x));
         cur.push(v);
+        if (o.excl) cur = cur.filter(x => !o.excl.includes(x));
+        const blk = optsOf(q).filter(x => x.excl && x.excl.includes(v)).map(x => x.v);
+        if (blk.length) cur = cur.filter(x => !blk.includes(x));
       }
     } else cur = cur.filter(x => x !== v);
     state.ans[q.id] = cur;
@@ -1431,6 +1448,7 @@ function validate(q) {
       else if (f.kind === "checks" && f.options.some(o => o.other && val.includes(o.v)) && !(cur[f.k + "_otro"] || "").trim()) msg = "Escriba cuál en el espacio de «Otra».";
       else if (f.kind === "radio" && (f.options.find(x => x.v === cur[f.k]) || {}).other && !(cur[f.k + "_otro"] || "").trim()) msg = "Escriba cuál en el espacio de «Otra».";
       else if (f.kind === "email" && val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) msg = "Escriba un correo válido, por ejemplo nombre@municipio.gob.mx.";
+      else if (f.kind === "tel" && val && !/^\d{10}$/.test(String(val).replace(/[\s\-().]/g, ""))) msg = "Escriba los 10 dígitos de su teléfono, sin lada internacional ni extensión.";
       if (er) { er.textContent = msg; er.hidden = !msg; }
       if (input && f.kind !== "radio" && f.kind !== "checks") input.setAttribute("aria-invalid", msg ? "true" : "false");
       if (msg && !first) first = wrap;
@@ -1615,8 +1633,8 @@ function buildPayload() {
 }
 function setSendStatus(kind) {
   const el = $("#send-status"), rt = $("#btn-retry"); if (!el) return;
-  const msg = { sending: "Enviando sus respuestas…", ok: "Sus respuestas se enviaron. Gracias.", fail: "No se pudieron enviar. Revise su conexión e inténtelo de nuevo." }[kind] || "";
-  el.textContent = msg; el.classList.toggle("bad", kind === "fail");
+  const msg = { sending: "Estamos enviando sus respuestas. Puede tardar un momento. No cierre ni salga de esta pantalla hasta que aparezca la confirmación.", ok: "Sus respuestas se enviaron. Gracias.", fail: "No se pudieron enviar. Revise su conexión e inténtelo de nuevo." }[kind] || "";
+  el.textContent = msg; el.classList.toggle("bad", kind === "fail"); el.classList.toggle("sending", kind === "sending");
   if (rt) rt.hidden = (kind !== "fail");
 }
 async function submitResponses() {
