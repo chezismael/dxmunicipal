@@ -321,7 +321,7 @@ h1, .qt, .rv h2, .nb-head h2 { color: var(--blue); }
 <aside id="notes" aria-label="Notas opcionales" hidden>
   <div class="nb-head"><h2 id="nb-title">Notas (opcional)</h2><button class="btn quiet nb-close" id="notes-close" type="button">Cerrar</button></div>
   <p class="hint" id="nb-hint"></p>
-  <label class="sr" for="nb-text">Notas opcionales de esta parte</label>
+  <label class="sr" for="nb-text">Notas opcionales de esta pregunta</label>
   <textarea class="in nb-text" id="nb-text" placeholder="Escriba aquí si desea aclarar o detallar algo."></textarea>
 </aside>
 </div>
@@ -1045,7 +1045,7 @@ function contextFor(ans, upToId) {
 /* Configuración opcional (archivo config.js junto a index.html). Sin él, la página funciona como versión de prueba. */
 const CFG = Object.assign({ submitUrl: "", token: "", prototype: true, reviewerTools: true, logoLocal: "", logoLocalAlt: "" }, window.DX_CONFIG || {});
 const PROTOTYPE = !!CFG.prototype;
-const VERSION = "20261223-1700";
+const VERSION = "20261223-1800";
 const newId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "id-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 const STORE_KEY = "dx_municipal_siniestros_v1";
 const $ = s => document.querySelector(s);
@@ -1143,17 +1143,17 @@ function back() {
   else go("start", true);
 }
 
-/* ---------- Libreta de notas (una por parte) ---------- */
+/* ---------- Libreta de notas (una por pregunta) ---------- */
 function renderNotes() {
   const aside = $("#notes"), fab = $("#notes-open");
   const q = QBYID[state.cur];
   if (!q || q.type === "divider") { aside.hidden = true; fab.hidden = true; aside.classList.remove("open"); return; }
   state.notes = state.notes || {};
   $("#nb-title").textContent = "Notas (opcional)";
-  $("#nb-hint").textContent = "Use este espacio si quiere aclarar o dar más detalle sobre las preguntas de esta parte. No es obligatorio.";
+  $("#nb-hint").textContent = "Use este espacio si quiere aclarar o dar más detalle sobre esta pregunta. No es obligatorio.";
   const ta = $("#nb-text");
-  ta.dataset.part = q.part;
-  ta.value = state.notes[q.part] || "";
+  ta.dataset.qid = q.id;
+  ta.value = state.notes[q.id] || "";
   aside.hidden = false; fab.hidden = false;
   fab.setAttribute("aria-expanded", String(aside.classList.contains("open")));
 }
@@ -1499,16 +1499,15 @@ function buildCsv() {
   const route = buildRoute(state.ans, false).filter(id => QBYID[id].type !== "divider");
   const notes = state.notes || {};
   const rows = [["id", "parte", "pregunta", "respuesta", "detalle_otro"]];
-  const seen = {};   // parte -> ids de preguntas recorridas
-  const flushNote = p => {
-    const n = (notes[p] || "").trim();
-    if (n) rows.push(["NOTA." + p, PBYID[p].title, "NOTA de la parte (preguntas " + (seen[p] || []).join(", ") + ")", n, ""]);
+  const flushNote = qid => {
+    const n = (notes[qid] || "").trim();
+    if (n) rows.push(["NOTA." + qid, PBYID[QBYID[qid].part].title, "NOTA de la pregunta " + qid, n, ""]);
   };
   let prev = null;
   route.forEach(id => {
     const q = QBYID[id], A = ctx(id), v = state.ans[id];
-    if (prev && prev !== q.part) flushNote(prev);
-    prev = q.part; (seen[q.part] = seen[q.part] || []).push(id);
+    if (prev) flushNote(prev);
+    prev = id;
     const tg = q.tag ? resolve(q.tag, Object.assign({}, A, { _txt: state.txt })) : null;
     const title = (tg ? "Fuente " + tg.n + " de " + tg.total + (tg.name ? " (" + tg.name + ")" : "") + ". " : "") + resolve(q.title, A);
     const part = PBYID[q.part].title;
@@ -1541,8 +1540,8 @@ function buildCsv() {
     }
   });
   if (prev) flushNote(prev);
-  // notas de partes que ya no están en la ruta actual (por ejemplo, si cambió una respuesta anterior)
-  PARTS.forEach(p => { if (!(p.id in seen) && (notes[p.id] || "").trim()) rows.push(["NOTA." + p.id, p.title, "NOTA de una parte fuera de la ruta actual", notes[p.id].trim(), ""]); });
+  // notas de preguntas que ya no están en la ruta actual (por ejemplo, si cambió una respuesta anterior)
+  Object.keys(notes).forEach(k => { if (QBYID[k] && !route.includes(k) && (notes[k] || "").trim()) rows.push(["NOTA." + k, PBYID[QBYID[k].part].title, "NOTA de una pregunta fuera de la ruta actual (" + k + ")", notes[k].trim(), ""]); });
   return "\uFEFF" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
 }
 
@@ -1581,10 +1580,11 @@ function collectAnswers() {
         detalle: sel.map(x => (state.txt[id] || {})[x]).filter(Boolean).join(" | ") }));
     }
   });
-  // notas opcionales de quien responde, una por parte
-  PARTS.forEach(p => {
-    const n = ((state.notes || {})[p.id] || "").trim();
-    if (n) out.push({ id: "NOTA." + p.id, parte: p.id, parte_titulo: p.title, fuente: null, pregunta: "Notas (opcional) de la parte", codigos: [], respuesta: n, detalle: "" });
+  // notas opcionales de quien responde, una por pregunta (solo de preguntas dentro de la ruta)
+  buildRoute(state.ans, false).forEach(id => {
+    const q = QBYID[id], n = ((state.notes || {})[id] || "").trim();
+    if (!n || q.type === "divider") return;
+    out.push({ id: "NOTA." + id, parte: q.part, parte_titulo: PBYID[q.part].title, fuente: null, pregunta: "Notas (opcional) de la pregunta " + id + ": " + resolve(q.title, ctx(id)), codigos: [], respuesta: n, detalle: "" });
   });
   return out;
 }
@@ -1611,7 +1611,8 @@ function allColumns() {
     else if (q.type === "groups") resolve(q.groups, A0).forEach(g => cols.push({ id: q.id + "." + g.k, etiqueta: title + " (sección " + g.title + ")" }));
     else cols.push({ id: q.id, etiqueta: title });
   });
-  PARTS.forEach(p => cols.push({ id: "NOTA." + p.id, etiqueta: "Notas (opcional) de la parte: " + p.title }));
+  // una columna de notas solo para las preguntas que tienen nota (evita columnas vacías)
+  Object.keys(state.notes || {}).forEach(id => { if (QBYID[id] && QBYID[id].type !== "divider" && (state.notes[id] || "").trim()) cols.push({ id: "NOTA." + id, etiqueta: "Notas (opcional) de la pregunta " + id + ": " + resolve(QBYID[id].title, A0) }); });
   return cols;
 }
 function buildFila(respuestas) {
@@ -1744,7 +1745,7 @@ document.addEventListener("input", e => {
   const t = e.target;
   if (t.id === "nb-text") {
     state.notes = state.notes || {};
-    state.notes[t.dataset.part] = t.value;
+    state.notes[t.dataset.qid] = t.value;
     persist();
   } else if (t.matches("input[data-other][data-gk]")) {
     const qid = t.getAttribute("data-gq");
